@@ -1,7 +1,17 @@
 import type { TaskStatus } from "./tasks.js";
 
-export const QUERY_KEYS = ["status", "due_before", "due_after", "q", "sort", "sortOrder", "page", "limit"] as const;
-export const SORT_WHITELIST = ["created_at", "title", "description", "due_date", "status"] as const;
+export const QUERY_KEYS = [
+  "status",
+  "due_before",
+  "due_after",
+  "q",
+  "sort",
+  "sortOrder",
+  "page",
+  "limit",
+  "project_id",
+] as const;
+export const SORT_WHITELIST = ["created_at", "title", "description", "due_date", "status", "project_id"] as const;
 export const SORT_ORDER_WHITELIST = ["asc", "desc"] as const;
 
 export type QueryKey = (typeof QUERY_KEYS)[number];
@@ -17,6 +27,7 @@ export type TasksQuery = {
   status?: TaskStatus;
   due_before?: string;
   due_after?: string;
+  project_id?: number;
 };
 
 export type ResultTasksQuery = {
@@ -28,4 +39,5 @@ export type ResultTasksQuery = {
   status?: TaskStatus;
   due_before?: string;
   due_after?: string;
+  project_id?: number;
 };

@@ -34,6 +34,7 @@ export const createTask = async (req: Request, res: Response<Task | ApiError>) =
       description: data.description ?? null,
       status: data.status ?? DEFAULT_STATUS,
       due_date: data.due_date ?? null,
+      project_id: data.project_id ?? null,
     });
 
     return res.status(201).json(task);
@@ -45,7 +46,7 @@ export const createTask = async (req: Request, res: Response<Task | ApiError>) =
 
 export const getTasksByPagination = async (
   req: Request<{}, {}, TasksQuery>,
-  res: Response<{ tasks: Task[]; page: number; totalCount: number; limit: number; totalPages: number } | ApiError>,
+  res: Response<{ tasks: Task[]; page: number; total_count: number; limit: number; total_pages: number } | ApiError>,
 ) => {
   const result = parsePaginationParams(req.query);
 

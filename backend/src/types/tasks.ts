@@ -10,6 +10,8 @@ export interface Task {
   due_date: string | null; // "YYYY-MM-DD"
   created_at: Date;
   updated_at: Date;
+  project_id: number | null;
+  project_name: string | null;
 }
 
 // What the db layer needs. Nulls mean "not provided".
@@ -18,6 +20,7 @@ export interface NewTask {
   description: string | null;
   status: TaskStatus;
   due_date: string | null;
+  project_id: number | null;
 }
 
 export interface TaskPatch {
@@ -25,4 +28,5 @@ export interface TaskPatch {
   description?: string | null;
   status?: TaskStatus;
   due_date?: string | null;
+  project_id?: number | null;
 }

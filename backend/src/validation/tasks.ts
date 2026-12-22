@@ -44,6 +44,17 @@ export function validateTaskPatch(body: unknown): Result {
     }
   }
 
+  if (Object.hasOwn(data, "project_id")) {
+    if (
+      data.project_id !== null &&
+      (typeof data.project_id !== "number" || !Number.isSafeInteger(data.project_id) || data.project_id < 1)
+    ) {
+      errors.push("project_id must be a positive integer or null");
+    } else {
+      patch.project_id = data.project_id;
+    }
+  }
+
   if (errors.length > 0) {
     return { valid: false, errors };
   }

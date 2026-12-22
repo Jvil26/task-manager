@@ -1,6 +1,7 @@
 import express from "express";
 import pool from "./db/pool.js";
 import { router as tasksRouter } from "./routes/tasks.js";
+import { router as projectsRouter } from "./routes/projects.js";
 
 const app = express();
 
@@ -21,5 +22,6 @@ app.get("/health/db", async (req, res) => {
 });
 
 app.use("/tasks", tasksRouter);
+app.use("/projects", projectsRouter);
 
 export default app;

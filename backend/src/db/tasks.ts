@@ -6,10 +6,15 @@ import type { ResultTasksQuery } from "../types/query.js";
 
 export const insertTask = async (input: NewTask): Promise<Task> => {
   const result = await pool.query<Task>(
-    `INSERT INTO tasks (title, description, status, due_date)
-     VALUES ($1, $2, $3, $4)
-     RETURNING *`,
-    [input.title, input.description, input.status, input.due_date],
+    `WITH inserted AS (
+      INSERT INTO tasks (title, description, status, due_date, project_id)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    )
+      SELECT i.*, p.name as project_name
+      FROM inserted i
+      LEFT JOIN projects p ON i.project_id = p.id`,
+    [input.title, input.description, input.status, input.due_date, input.project_id],
   );
 
   return result.rows[0]!;
@@ -17,32 +22,37 @@ export const insertTask = async (input: NewTask): Promise<Task> => {
 
 export const getTasksByPage = async (
   query: ResultTasksQuery,
-): Promise<{ tasks: Task[]; page: number; totalCount: number; limit: number; totalPages: number }> => {
-  const { q, due_after, due_before, limit, sortOrder, page, sort, status } = query;
+): Promise<{ tasks: Task[]; page: number; total_count: number; limit: number; total_pages: number }> => {
+  const { q, due_after, due_before, limit, sortOrder, page, sort, status, project_id } = query;
 
   const offset = (page - 1) * limit;
-  const orderBy = `ORDER BY ${sort} ${sortOrder} NULLS LAST, id ${sortOrder}`;
+  const orderBy = `ORDER BY t.${sort} ${sortOrder} NULLS LAST, t.id ${sortOrder}`;
   const where: string[] = [];
   const values = [];
 
   if (q !== undefined) {
     values.push(`%${q}%`);
-    where.push(`title ILIKE $${values.length}`);
+    where.push(`t.title ILIKE $${values.length}`);
   }
 
   if (due_after !== undefined) {
     values.push(due_after);
-    where.push(`due_date > $${values.length}`);
+    where.push(`t.due_date > $${values.length}`);
   }
 
   if (due_before !== undefined) {
     values.push(due_before);
-    where.push(`due_date < $${values.length}`);
+    where.push(`t.due_date < $${values.length}`);
   }
 
   if (status !== undefined) {
     values.push(status);
-    where.push(`status = $${values.length}`);
+    where.push(`t.status = $${values.length}`);
+  }
+
+  if (project_id !== undefined) {
+    values.push(project_id);
+    where.push(`t.project_id = $${values.length}`);
   }
 
   const limitBy = `$${values.length + 1}`;
@@ -51,12 +61,14 @@ export const getTasksByPage = async (
   const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
   const results = await Promise.all([
-    pool.query<Task>(`SELECT * FROM tasks ${whereClause} ${orderBy} LIMIT ${limitBy} OFFSET ${offsetBy}`, [
-      ...values,
-      limit,
-      offset,
-    ]),
-    pool.query(`SELECT COUNT(*) as count FROM tasks ${whereClause}`, values),
+    pool.query<Task>(
+      `SELECT t.*, p.name as project_name 
+      FROM tasks t
+      LEFT JOIN projects p ON t.project_id = p.id 
+      ${whereClause} ${orderBy} LIMIT ${limitBy} OFFSET ${offsetBy}`,
+      [...values, limit, offset],
+    ),
+    pool.query(`SELECT COUNT(*) as count FROM tasks t ${whereClause}`, values),
   ]);
 
   const totalCount = Number(results[1].rows[0].count);
@@ -64,9 +76,9 @@ export const getTasksByPage = async (
   return {
     tasks: results[0].rows,
     page,
-    totalCount,
+    total_count: totalCount,
     limit,
-    totalPages: Math.ceil(totalCount / limit),
+    total_pages: Math.ceil(totalCount / limit),
   };
 };
 
@@ -79,14 +91,16 @@ export const getTasksByCursor = async (
 
   if (cursor) {
     params.push(cursor.createdAt, cursor.id);
-    where = `WHERE (created_at, id) < ($1::timestamptz, $2)`;
+    where = `WHERE (t.created_at, t.id) < ($1::timestamptz, $2)`;
   }
 
   params.push(limit + 1);
   const results = await pool.query<Task & { created_at_text: string }>(
-    `SELECT *, created_at::text AS created_at_text 
-    from tasks ${where} 
-    ORDER BY created_at DESC, id DESC 
+    `SELECT t.*, p.name as project_name, t.created_at::text AS created_at_text 
+    FROM tasks t 
+    LEFT JOIN projects p ON t.project_id = p.id
+    ${where} 
+    ORDER BY t.created_at DESC, t.id DESC 
     LIMIT $${params.length}`,
     params,
   );
@@ -103,10 +117,17 @@ export const getTasksByCursor = async (
 };
 
 export const getTaskById = async (id: number): Promise<Task | null> => {
-  const result = await pool.query<Task>(`SELECT * FROM tasks WHERE id=$1`, [id]);
+  const result = await pool.query<Task>(
+    `SELECT t.*, p.name as project_name
+    FROM tasks t
+    LEFT JOIN projects p ON t.project_id = p.id 
+    WHERE t.id=$1`,
+    [id],
+  );
 
   return result.rows[0] || null;
 };
+
 export const deleteTaskById = async (id: number): Promise<boolean> => {
   const result = await pool.query(`DELETE FROM tasks WHERE id = $1`, [id]);
 
@@ -117,7 +138,7 @@ export const deleteTaskById = async (id: number): Promise<boolean> => {
   return true; // Task deleted successfully
 };
 
-const UPDATE_TASK_FIELDS = ["title", "description", "status", "due_date"] as const;
+const UPDATE_TASK_FIELDS = ["title", "description", "status", "due_date", "project_id"] as const;
 
 export const updateTaskById = async (id: number, updates: Partial<NewTask>): Promise<Task | null> => {
   const fields: string[] = [];
@@ -141,7 +162,15 @@ export const updateTaskById = async (id: number, updates: Partial<NewTask>): Pro
   const setsClause = sets.join(", ");
 
   const result = await pool.query<Task>(
-    `Update tasks SET ${setsClause} WHERE id = $${fields.length + 1} RETURNING *`,
+    `WITH updated AS (
+      UPDATE tasks 
+      SET ${setsClause} 
+      WHERE id = $${fields.length + 1} 
+      RETURNING *
+     )
+     SELECT u.*, p.name as project_name 
+     FROM updated u
+     LEFT JOIN projects p ON u.project_id = p.id`,
     values,
   );
 

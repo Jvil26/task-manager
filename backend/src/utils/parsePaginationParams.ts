@@ -8,6 +8,7 @@ import {
   SORT_WHITELIST,
 } from "../types/query.js";
 import { TASK_STATUSES, type TaskStatus } from "../types/tasks.js";
+import { parseId } from "./parseId.js";
 
 const MAX_LIMIT = 100;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,13 +75,17 @@ export const parsePaginationParams = (query: Record<string, unknown>): Result =>
     raw[key] = val;
   }
 
-  const { q, due_after, due_before, limit, sortOrder, page, sort, status } = raw;
+  const { q, due_after, due_before, limit, sortOrder, page, sort, status, project_id } = raw;
 
   const parsedPage = parseNumberParam(page, 1);
   const parsedLimit = parseNumberParam(limit, 10);
 
-  if (parsedPage == null || parsedLimit == null) {
-    return { valid: false, error: "Invalid pagination parameters" };
+  if (parsedPage == null) {
+    return { valid: false, error: "Invalid page parameter" };
+  }
+
+  if (parsedLimit == null) {
+    return { valid: false, error: "Invalid limit parameter" };
   }
 
   if (parsedLimit > MAX_LIMIT) {
@@ -136,6 +141,16 @@ export const parsePaginationParams = (query: Record<string, unknown>): Result =>
     }
 
     resultsQuery.sort = sort;
+  }
+
+  if (project_id !== undefined) {
+    const parsedProjectId = parseId(project_id);
+
+    if (parsedProjectId == null) {
+      return { valid: false, error: "Invalid project id" };
+    }
+
+    resultsQuery.project_id = parsedProjectId;
   }
 
   return { valid: true, query: resultsQuery };

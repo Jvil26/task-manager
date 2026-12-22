@@ -6,4 +6,19 @@ CREATE TABLE IF NOT EXISTS tasks (
     due_date date,
     created_at timestamptz not null default current_timestamp,
     updated_at timestamptz not null default current_timestamp
-)
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+    created_at timestamptz NOT NULL DEFAULT current_timestamp
+);
+
+ALTER TABLE tasks
+    ADD COLUMN IF NOT EXISTS project_id BIGINT
+    REFERENCES projects(id) ON DELETE SET NULL;
+
+
+CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id);
+
+GRANT SELECT, INSERT ON projects TO task_app;

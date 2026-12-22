@@ -2,7 +2,8 @@ import pg from "pg";
 import { config } from "../config.js";
 const { Pool } = pg;
 
-pg.types.setTypeParser(1082, (value: string) => value);
+pg.types.setTypeParser(pg.types.builtins.INT8, (value: string) => Number(value));
+pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value);
 
 const pool = new Pool({
   user: config.db.user,
