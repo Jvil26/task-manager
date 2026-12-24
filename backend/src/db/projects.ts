@@ -1,10 +1,11 @@
-import type { NewProject, Project } from "../types/projects.js";
+import type { NewProject, NewProjectWithTasks, Project, ProjectWithTasks } from "../types/projects.js";
+import type { Task } from "../types/tasks.js";
 import pool from "./pool.js";
 
 export const insertProject = async (newProject: NewProject): Promise<Project> => {
   const result = await pool.query<Project>(
     `INSERT INTO projects (name) 
-     VALUES ($1) \
+     VALUES ($1)
      RETURNING *`,
     [newProject.name],
   );
@@ -35,4 +36,62 @@ export const getProjectById = async (id: number): Promise<(Project & { task_coun
   );
 
   return results.rows[0] ?? null;
+};
+
+export const insertProjectWithTasks = async (projectWithTasks: NewProjectWithTasks): Promise<ProjectWithTasks> => {
+  const client = await pool.connect();
+
+  let rollbackFailed = false;
+
+  try {
+    await client.query("BEGIN");
+
+    const projectResult = await client.query<Project>(
+      `INSERT INTO projects (name) 
+        VALUES ($1)
+        RETURNING *`,
+      [projectWithTasks.name],
+    );
+
+    const project = projectResult.rows[0]!;
+    const projectId = project.id;
+
+    const values: unknown[] = [];
+
+    const rows = projectWithTasks.newTasks.map((task) => {
+      const row = [task.title, task.description, task.status, task.due_date, projectId];
+
+      const placeholders = row.map((value) => {
+        values.push(value);
+        return `$${values.length}`;
+      });
+
+      return `(${placeholders.join(", ")})`;
+    });
+
+    const tasksResult = await client.query<Task>(
+      `
+        INSERT INTO tasks (title, description, status, due_date, project_id)
+        VALUES ${rows.join(",")}
+        RETURNING *
+      `,
+      values,
+    );
+
+    await client.query("COMMIT");
+
+    const tasks = tasksResult.rows.map((task) => ({ ...task, project_name: project.name }));
+
+    return { ...project, tasks };
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      rollbackFailed = true;
+      console.error("ROLLBACK failed:", rollbackError);
+    }
+    throw error;
+  } finally {
+    client.release(rollbackFailed);
+  }
 };
